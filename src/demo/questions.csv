@@ -1,0 +1,4 @@
+id,question,ground_truth
+Q1,How many units were accepted for North Cedar?,12
+Q2,How many units were accepted for South Flint?,18
+Q3,"How many units were accepted for North Cedar and Flint, respectively?",12 and 7

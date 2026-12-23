@@ -9,36 +9,29 @@ Compares multiple PDF parsing methods for financial document extraction:
 Author: Zhichao Pan
 Version: 1.1.0
 """
+
 from __future__ import annotations
 
-import os
-import sys
+import argparse
 import hashlib
 import logging
-from typing import Optional, List
+import os
+import sys
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-import requests
-import pypdf
-import pdfplumber
-from llama_parse import LlamaParse
-from dotenv import load_dotenv
-import nest_asyncio
-
-# Add project root to path for config import
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if __package__ in (None, ""):  # Support direct execution of this script.
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from config import data_config
+from src.inputs import has_text
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# Load environment variables
-load_dotenv()
-nest_asyncio.apply()
 
-def get_file_hash(filepath: str) -> str:
+def get_file_hash(filepath: Path) -> str:
     """Calculate SHA256 hash of a file."""
     sha256_hash = hashlib.sha256()
     with open(filepath, "rb") as f:
@@ -46,159 +39,206 @@ def get_file_hash(filepath: str) -> str:
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
 
-def ensure_dirs() -> None:
-    """Create necessary directory structure."""
-    os.makedirs(data_config.RAW_DIR, exist_ok=True)
-    os.makedirs(os.path.join(data_config.PARSED_DIR, "pypdf"), exist_ok=True)
-    os.makedirs(os.path.join(data_config.PARSED_DIR, "pdfplumber"), exist_ok=True)
-    os.makedirs(os.path.join(data_config.PARSED_DIR, "llamaparse"), exist_ok=True)
 
-def download_pdf() -> Optional[str]:
-    """Download PDF with hash verification."""
-    path = os.path.join(data_config.RAW_DIR, data_config.PDF_FILENAME)
-    
-    if os.path.exists(path):
+def save_file(path: Path, data: bytes) -> None:
+    """Publish only complete files so interrupted writes can be retried."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as staging:
+        staged = Path(staging) / path.name
+        staged.write_bytes(data)
+        staged.replace(path)
+
+
+def download_pdf(*, offline: bool = False) -> Path:
+    """Use the configured report on disk, or download it when permitted."""
+    path = PROJECT_ROOT / data_config.RAW_DIR / data_config.PDF_FILENAME
+
+    if path.is_file():
         logger.info(f"✅ PDF exists at {path}")
         # Verify hash
         current_hash = get_file_hash(path)
-        if hasattr(data_config, 'PDF_EXPECTED_HASH') and data_config.PDF_EXPECTED_HASH:
-             if current_hash != data_config.PDF_EXPECTED_HASH:
-                 logger.warning(f"⚠️ Hash mismatch! Expected {data_config.PDF_EXPECTED_HASH}, got {current_hash}")
-                 logger.warning("   The file may be corrupted or replaced. Proceeding with caution.")
-             else:
-                 logger.info("✅ Hash verified.")
+        if hasattr(data_config, "PDF_EXPECTED_HASH") and data_config.PDF_EXPECTED_HASH:
+            if current_hash != data_config.PDF_EXPECTED_HASH:
+                logger.warning(
+                    f"⚠️ Hash mismatch! Expected {data_config.PDF_EXPECTED_HASH}, got {current_hash}"
+                )
+                logger.warning(
+                    "   The file may be corrupted or replaced. Proceeding with caution."
+                )
+            else:
+                logger.info("✅ Hash verified.")
         else:
-             logger.info(f"ℹ️ File Hash: {current_hash} (Add to config/data_config.py to enforce)")
+            logger.info(
+                f"ℹ️ File Hash: {current_hash} (Add to config/data_config.py to enforce)"
+            )
         return path
-    
+
+    if offline:
+        raise FileNotFoundError(f"Offline parsing requires a local PDF at {path}")
+
+    import requests
+
     logger.info(f"⬇️ Downloading {data_config.PDF_FILENAME}...")
-    try:
-        headers = {'User-Agent': 'Mozilla/5.0'}
-        response = requests.get(data_config.PDF_URL, headers=headers, timeout=60)
-        response.raise_for_status()
-        
-        with open(path, 'wb') as f:
-            f.write(response.content)
-            
-        logger.info("✅ Download complete.")
-        logger.info(f"ℹ️ File Hash: {get_file_hash(path)}")
-        return path
-    except Exception as e:
-        logger.error(f"❌ Download failed: {e}")
-        return None
+    headers = {"User-Agent": "Mozilla/5.0"}
+    response = requests.get(data_config.PDF_URL, headers=headers, timeout=60)
+    response.raise_for_status()
+    save_file(path, response.content)
+    logger.info(f"✅ Download complete. File hash: {get_file_hash(path)}")
+    return path
 
-def run_pypdf(pdf_path: str) -> None:
+
+def output_file(method: str) -> Path:
+    return PROJECT_ROOT / data_config.PARSED_DIR / method / "parsed.md"
+
+
+def run_pypdf(pdf_path: Path) -> None:
     """Run PyPDF baseline extraction."""
-    try:
-        output_path = os.path.join(data_config.PARSED_DIR, "pypdf", "parsed.md")
-        if os.path.exists(output_path):
-            logger.info("⏩ PyPDF output exists. Skipping.")
-            return
+    output_path = output_file("pypdf")
+    if has_text(output_path):
+        logger.info("⏩ PyPDF output exists. Skipping.")
+        return
 
-        logger.info("🏃 Running PyPDF (Baseline)...")
-        text = "# PyPDF Baseline Output\n\n"
-        reader = pypdf.PdfReader(pdf_path)
-        
-        for i in data_config.TARGET_PAGES:
-            text += f"## Page {i+1}\n\n"
-            text += reader.pages[i].extract_text() + "\n\n"
-            text += "---\n\n"
-            
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        logger.info(f"✅ Saved to {output_path}")
-    except Exception as e:
-        logger.error(f"❌ PyPDF Failed: {e}")
+    import pypdf
 
-def run_pdfplumber(pdf_path: str) -> None:
+    logger.info("🏃 Running PyPDF (Baseline)...")
+    text = "# PyPDF Baseline Output\n\n"
+    reader = pypdf.PdfReader(pdf_path)
+
+    for i in data_config.TARGET_PAGES:
+        text += f"## Page {i+1}\n\n"
+        text += reader.pages[i].extract_text() + "\n\n"
+        text += "---\n\n"
+
+    save_file(output_path, text.encode("utf-8"))
+    logger.info(f"✅ Saved to {output_path}")
+
+
+def iter_page_tables(
+    pdf_path: Path, page_indices: Iterable[int]
+) -> Iterator[tuple[int, list[list[list[str]]]]]:
+    """Read zero-based page indices and yield each 1-based page number and its tables."""
+    import pdfplumber
+
+    with pdfplumber.open(pdf_path) as pdf:
+        for index in page_indices:
+            tables = []
+            for table in pdf.pages[index].extract_tables() or []:
+                rows = [
+                    [str(cell).replace("\n", " ") if cell else "" for cell in row]
+                    for row in table
+                ]
+                tables.append(rows)
+            yield index + 1, tables
+
+
+def run_pdfplumber(pdf_path: Path) -> None:
     """Run pdfplumber table extraction."""
-    try:
-        output_path = os.path.join(data_config.PARSED_DIR, "pdfplumber", "parsed.md")
-        if os.path.exists(output_path):
-            logger.info("⏩ pdfplumber output exists. Skipping.")
-            return
+    output_path = output_file("pdfplumber")
+    if has_text(output_path):
+        logger.info("⏩ pdfplumber output exists. Skipping.")
+        return
 
-        logger.info("🏃 Running pdfplumber (Open Source)...")
-        text = "# pdfplumber Output\n\n"
-        
-        with pdfplumber.open(pdf_path) as pdf:
-            for i in data_config.TARGET_PAGES:
-                text += f"## Page {i+1}\n\n"
-                page = pdf.pages[i]
-                
-                tables = page.extract_tables()
-                if tables:
-                    for table in tables:
-                        cleaned_table = [
-                            [str(cell).replace('\n', ' ') if cell else "" for cell in row]
-                            for row in table
-                        ]
-                        if len(cleaned_table) > 0:
-                            header = "| " + " | ".join(cleaned_table[0]) + " |"
-                            separator = "| " + " | ".join(["---"] * len(cleaned_table[0])) + " |"
-                            body = "\n".join(["| " + " | ".join(row) + " |" for row in cleaned_table[1:]])
-                            text += f"\n{header}\n{separator}\n{body}\n\n"
-                
-                text += "\n*(Raw text extraction skipped for clarity)*\n"
-                text += "---\n\n"
+    logger.info("🏃 Running pdfplumber (Open Source)...")
+    text = "# pdfplumber Output\n\n"
 
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        logger.info(f"✅ Saved to {output_path}")
-    except Exception as e:
-        logger.error(f"❌ pdfplumber Failed: {e}")
+    for page_number, tables in iter_page_tables(pdf_path, data_config.TARGET_PAGES):
+        text += f"## Page {page_number}\n\n"
+        for rows in tables:
+            if rows:
+                header = "| " + " | ".join(rows[0]) + " |"
+                separator = "| " + " | ".join(["---"] * len(rows[0])) + " |"
+                body = "\n".join("| " + " | ".join(row) + " |" for row in rows[1:])
+                text += f"\n{header}\n{separator}\n{body}\n\n"
 
-def run_llamaparse(pdf_path: str) -> None:
+        text += "\n*(Raw text extraction skipped for clarity)*\n"
+        text += "---\n\n"
+
+    save_file(output_path, text.encode("utf-8"))
+    logger.info(f"✅ Saved to {output_path}")
+
+
+def run_llamaparse(pdf_path: Path) -> None:
     """Run LlamaParse SOTA extraction."""
-    try:
-        output_path = os.path.join(data_config.PARSED_DIR, "llamaparse", "parsed.md")
-        if os.path.exists(output_path):
-            logger.info("⏩ LlamaParse output exists. Skipping.")
-            return
+    output_path = output_file("llamaparse")
+    if has_text(output_path):
+        logger.info("⏩ LlamaParse output exists. Skipping.")
+        return
 
-        logger.info("🏃 Running LlamaParse (SOTA)...")
-        
-        api_key: Optional[str] = os.getenv("LLAMA_CLOUD_API_KEY")
-        if not api_key or "PLACEHOLDER" in api_key:
-            raise ValueError("LLAMA_CLOUD_API_KEY missing or invalid in .env")
+    from dotenv import load_dotenv
+    from llama_parse import LlamaParse
+    from pypdf import PdfReader, PdfWriter
+    import nest_asyncio
 
-        target_pages_str = ",".join(map(str, data_config.TARGET_PAGES))
+    load_dotenv(PROJECT_ROOT / ".env")
+    nest_asyncio.apply()
 
-        # Important: Privacy Warning (Dimension 4, Point 22)
-        logger.warning("⚠️  UPLOADING DATA TO LLAMA_CLOUD. Ensure this is safe for your use-case.")
-        
-        parser = LlamaParse(
-            api_key=api_key,
-            result_type="markdown",
-            target_pages=target_pages_str,
-            verbose=True,
-            language="en"
+    logger.info("🏃 Running LlamaParse (SOTA)...")
+
+    api_key = os.getenv("LLAMA_CLOUD_API_KEY")
+    if not api_key or "PLACEHOLDER" in api_key:
+        raise ValueError("LLAMA_CLOUD_API_KEY missing or invalid in .env")
+
+    reader = PdfReader(pdf_path)
+    selected = PdfWriter()
+    for page_number in data_config.TARGET_PAGES:
+        if not 0 <= page_number < len(reader.pages):
+            raise ValueError(f"Configured page index {page_number} is outside the PDF")
+        # Links and article threads can reference pages beyond the selected range.
+        selected.add_page(reader.pages[page_number], excluded_keys=("/Annots", "/B"))
+    if not len(selected.pages):
+        raise ValueError("At least one target page is required for LlamaParse")
+
+    with TemporaryDirectory() as staging:
+        subset = Path(staging) / "selected-pages.pdf"
+        selected.write(str(subset))
+        logger.warning(
+            "Uploading the %d selected pages to LlamaCloud", len(selected.pages)
         )
-        
-        documents = parser.load_data(pdf_path)
-        text = "# LlamaParse SOTA Output\n\n"
-        for doc in documents:
-            text += doc.text + "\n\n---\n\n"
-            
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        logger.info(f"✅ Saved to {output_path}")
-        
-    except ValueError as ve:
-        logger.error(f"❌ Configuration Error: {ve}")
-    except Exception as e:
-        logger.error(f"❌ LlamaParse Failed: {e}")
+        parser = LlamaParse(api_key=api_key, result_type="markdown", verbose=True)
+        documents = parser.load_data(str(subset))
+    if not any(doc.text.strip() for doc in documents):
+        raise ValueError("LlamaParse returned no Markdown for the configured pages")
+    text = "# LlamaParse SOTA Output\n\n"
+    for doc in documents:
+        text += doc.text + "\n\n---\n\n"
+
+    save_file(output_path, text.encode("utf-8"))
+    logger.info(f"✅ Saved to {output_path}")
+
+
+def add_parse_arguments(parser: argparse.ArgumentParser) -> None:
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use the configured PDF on disk and run only the local parsers",
+    )
+    modes.add_argument(
+        "--with-llamaparse",
+        action="store_true",
+        help="Also upload the selected report pages to LlamaCloud for Markdown extraction",
+    )
+
+
+def main(*, offline: bool = False, with_llamaparse: bool = False) -> None:
+    """Parse the configured report. Cloud extraction requires explicit opt-in."""
+    if offline and with_llamaparse:
+        raise ValueError("Offline parsing cannot use LlamaParse")
+    pdf_path = download_pdf(offline=offline)
+    run_pypdf(pdf_path)
+    run_pdfplumber(pdf_path)
+    if with_llamaparse:
+        run_llamaparse(pdf_path)
+
 
 if __name__ == "__main__":
-    ensure_dirs()
-    pdf_path = download_pdf()
-    
-    if pdf_path:
-        # Process Isolation: Sequentially run with independent error handling
-        run_pypdf(pdf_path)
-        run_pdfplumber(pdf_path)
-        run_llamaparse(pdf_path)
-        
-        print("\n🎉 Pipeline finished. Check 'data/parsed' for outputs.")
-    else:
-        logger.error("❌ Could not proceed without PDF.")
+    parser = argparse.ArgumentParser(
+        description="Parse the configured PDF into Markdown"
+    )
+    add_parse_arguments(parser)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
+    try:
+        main(offline=args.offline, with_llamaparse=args.with_llamaparse)
+    except Exception as exc:
+        parser.exit(1, f"Parsing failed: {exc}\n")

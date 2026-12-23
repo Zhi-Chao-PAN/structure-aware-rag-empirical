@@ -143,7 +143,7 @@ These historical values are preserved from the [technical report](report/README.
 
 The original relative score change is +37.5%, calculated from 4/8 and 5.5/8 before rounding. It is a descriptive result for this small historical evaluation, not evidence of statistical significance or generalization.
 
-The report describes manual scoring with a ±1% numerical tolerance and partial credit. The bundled automatic scorer uses number/token matching and is not an implementation of that same rubric; its output requires manual review. Per-answer records and a reconciled scoring protocol are needed before claiming a reproducible result over all 30 questions. The charts above are historical report artifacts, not a fresh verification run.
+The report describes manual scoring with a ±1% numerical tolerance and partial credit. The bundled automatic scorer uses number/token matching and is not an implementation of that same rubric; its output requires manual review. It writes `heuristic_score` and `review_status=required`, preserving any existing manually adjudicated `score` column. Token overlap can still match negated or unit-incompatible answers and must not be reported as accuracy. Per-answer records and a reconciled scoring protocol are needed before claiming a reproducible result over all 30 questions. The charts above are historical report artifacts, not a fresh verification run.
 
 ### Key Insights
 1. **Parsing is one part of the pipeline**: Preserving table structure can help retrieval and interpretation, but it does not resolve every failure mode.
@@ -201,64 +201,115 @@ structure-aware-rag-empirical/
 
 ## 🚀 How to Reproduce
 
-### Prerequisites
-- Python 3.10+
-- [Ollama](https://ollama.com/) installed (for local LLM inference)
-- CUDA-compatible GPU recommended (tested on RTX 4060)
+### Retrieve and score a row offline
 
-### Quick Start
+Clone the repository and save its absolute path. Use a fresh Python virtual
+environment for the editable install.
 
-1.  **Setup Local LLM**
-    ```bash
-    # Install Ollama from https://ollama.com/, then:
-    ollama pull deepseek-r1:8b
-    ```
+```bash
+git clone https://github.com/Zhi-Chao-PAN/structure-aware-rag-empirical.git
+checkout="$(cd structure-aware-rag-empirical && pwd -P)"
+```
 
-2.  **Clone Repository**
-    ```bash
-    git clone https://github.com/Zhi-Chao-PAN/structure-aware-rag-empirical.git
-    cd structure-aware-rag-empirical
-    ```
+Install both the test dependencies and the CLI while the package index is
+available. With an empty package cache, pip also needs the setuptools build
+dependency for the editable install.
 
-3.  **Install Dependencies**
-    ```bash
-    # Install in editable mode (enables 'structure-rag' command)
-    pip install -e .
-    ```
+```bash
+python -m pip install -r "$checkout/requirements-ci.txt"
+python -m pip install --no-deps -e "$checkout"
+```
 
-4.  **Configure Environment**
-    ```bash
-    cp .env.example .env
-    # Add your **LlamaParse API key** to .env
-    # ⚠️ NOTE: LlamaParse uploads data to the cloud. Do not use for highly sensitive/PII data.
-    ```
+After installation, run this from any directory, including with the network
+disconnected. It uses a bundled two-page synthetic ledger and three questions.
 
-5.  **Run with Professional CLI**
-    ```bash
-    # View all commands using the new entry point
-    structure-rag --help
-    
-    # Check your hardware environment
-    structure-rag verify
+```bash
+structure-rag demo
+```
 
-    # Run comparison experiment
-    structure-rag experiment --safe
+The output shows every extracted row, its column headers, the source row
+selected for each question, the matched terms, the answer and its heuristic
+score. For example, `p2.t1.r2` identifies page 2, table 1, data row 2.
+Use `structure-rag demo --json` for a machine-readable trace. You can inspect
+the inputs directly. [Ledger PDF](src/demo/depot-ledger.pdf) ·
+[Questions and reference answers](src/demo/questions.csv)
 
-    # Parse documents
-    structure-rag parse
+| Question | Retrieved row | Extracted units | Reference | Heuristic score |
+| --- | --- | ---: | --- | ---: |
+| Q1 · North Cedar | `p1.t1.r1` | 12 | 12 | 1.0 |
+| Q2 · South Flint | `p2.t1.r2` | 18 | 18 | 1.0 |
+| Q3 · North Cedar and Flint | `p1.t1.r1` | 12 | 12 and 7 | 0.5 |
 
-    # Generate visualizations
-    structure-rag visualize
-    ```
+The demo uses the project's local pdfplumber table extractor and
+`auto_score` heuristic. Two small rules stand in for the experiment's vector
+retriever and language model. The retriever lowercases the question, column
+headers and cells, splits them into tokens matching `[a-z0-9]+`, and counts
+distinct tokens shared by the question and each row (headers included).
+Ties go to the earliest row in the PDF. The answer is the winning
+row's **Accepted units** cell. For Q3, the two North rows tie at four terms
+each. Retrieving just the first yields one of the two reference numbers, which
+earns 0.5. All three scores describe this synthetic ledger.
 
-6.  **Run with Docker (Optional)**
-    ```bash
-    # Build container
-    docker build -t structure-rag .
+The regression tests check the demo trace and the other CLI first-run paths.
 
-    # Run experiment inside container
-    docker run --rm --gpus all -v $(pwd)/data:/app/data structure-rag experiment
-    ```
+```bash
+python -m unittest discover -s "$checkout/tests" -p 'test_offline_demo.py' -v
+python -m unittest discover -s "$checkout/tests" -p 'test_cli_first_run.py' -v
+```
+
+### Run a new comparison
+
+1. In a separate Python 3.10 or 3.11 environment, install the full runtime
+   from the checkout and check your hardware.
+
+   ```bash
+   python -m pip install -e "$checkout"
+   structure-rag verify
+   ```
+
+2. Parse the source report. With the PDF at `data/raw_pdfs/nvidia_2024_10k.pdf`,
+   the following command writes local PyPDF and pdfplumber Markdown. Plain
+   `structure-rag parse` can also download the configured public report.
+
+   ```bash
+   structure-rag parse --offline
+   ```
+
+3. The comparison reads `data/benchmark/golden_dataset.csv` and
+   `data/parsed/{pypdf,llamaparse}/parsed.md`. Supply LlamaParse Markdown
+   from the same report and pages at `data/parsed/llamaparse/parsed.md`.
+   To generate it with the cloud service, explicitly run
+   `structure-rag parse --with-llamaparse` with `LLAMA_CLOUD_API_KEY` configured.
+   This option sends the configured pages to LlamaCloud. The pdfplumber output
+   is for inspection.
+
+4. With both inputs ready, start [Ollama](https://ollama.com/), fetch the
+   model and run the experiment. The embedding model also needs to be available
+   locally or downloadable on first use.
+
+   ```bash
+   ollama pull deepseek-r1:8b
+   structure-rag experiment --safe
+   structure-rag score
+   ```
+
+5. Review the heuristic suggestions and record the manually adjudicated
+   `score` in the checkout's `experiments/scored_results.csv`. By default,
+   `score` and `viz` read the CSVs in that checkout even when launched elsewhere.
+   Explicit relative paths resolve from the calling directory.
+   `visualize` is an alias for `viz`.
+
+   ```bash
+   structure-rag viz --output "$checkout/experiments/plots"
+   ```
+
+For a GPU-enabled Docker run, the container needs the same prepared inputs
+and a reachable Ollama service. Build and run from the repository root.
+
+```bash
+docker build -t structure-rag .
+docker run --rm --gpus all -v "$PWD/data:/app/data" structure-rag experiment
+```
 
 ---
 
@@ -334,3 +385,20 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
   <a href="https://github.com/Zhi-Chao-PAN/structure-aware-rag-empirical">View on GitHub</a> |
   <a href="report/README.md">Read the Technical Report</a>
 </p>
+
+## Offline validation
+
+CI checks the installed CLI, local parsing, experiment input diagnostics,
+formatting, fatal Python lint errors, scoring regressions and question-bank
+integrity on Python 3.10/3.12. Bandit reports medium/high
+severity, medium/high confidence findings as failures. These checks do not load
+models, run GPU benchmarks, prove answer accuracy, or deploy documentation.
+Placeholder performance jobs and generated pages with obsolete accuracy claims
+have been removed. Full model/environment validation remains a separate step.
+
+```bash
+pip install -r requirements-ci.txt
+python -m pytest tests -q
+python scripts/validate_dataset.py
+black --check .
+```

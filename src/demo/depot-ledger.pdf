@@ -1,0 +1,91 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 428 309] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 775 >>
+stream
+0.14 0.22 0.31 rg
+BT /B 20 Tf 38 261 Td (Synthetic depot ledger) Tj ET
+BT /R 11 Tf 38 233 Td (North depot   /   Receiving register) Tj ET
+0.65 0.70 0.74 RG 0.7 w
+38 97 m 38 193 l S
+141 97 m 141 193 l S
+240 97 m 240 193 l S
+390 97 m 390 193 l S
+38 97 m 390 97 l S
+38 129 m 390 129 l S
+38 161 m 390 161 l S
+38 193 m 390 193 l S
+BT /B 11 Tf 47 173 Td (Depot) Tj ET
+BT /B 11 Tf 150 173 Td (Part) Tj ET
+BT /B 11 Tf 249 173 Td (Accepted units) Tj ET
+BT /R 11 Tf 47 141 Td (North) Tj ET
+BT /R 11 Tf 150 141 Td (Cedar) Tj ET
+BT /R 11 Tf 249 141 Td (12) Tj ET
+BT /R 11 Tf 47 109 Td (North) Tj ET
+BT /R 11 Tf 150 109 Td (Flint) Tj ET
+BT /R 11 Tf 249 109 Td (7) Tj ET
+BT /R 9 Tf 38 45 Td (Fictional data for the offline retrieval example) Tj ET
+BT /R 9 Tf 321 45 Td (Page 1 of 2) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 428 309] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 776 >>
+stream
+0.14 0.22 0.31 rg
+BT /B 20 Tf 38 261 Td (Synthetic depot ledger) Tj ET
+BT /R 11 Tf 38 233 Td (South depot   /   Receiving register) Tj ET
+0.65 0.70 0.74 RG 0.7 w
+38 97 m 38 193 l S
+141 97 m 141 193 l S
+240 97 m 240 193 l S
+390 97 m 390 193 l S
+38 97 m 390 97 l S
+38 129 m 390 129 l S
+38 161 m 390 161 l S
+38 193 m 390 193 l S
+BT /B 11 Tf 47 173 Td (Depot) Tj ET
+BT /B 11 Tf 150 173 Td (Part) Tj ET
+BT /B 11 Tf 249 173 Td (Accepted units) Tj ET
+BT /R 11 Tf 47 141 Td (South) Tj ET
+BT /R 11 Tf 150 141 Td (Cedar) Tj ET
+BT /R 11 Tf 249 141 Td (21) Tj ET
+BT /R 11 Tf 47 109 Td (South) Tj ET
+BT /R 11 Tf 150 109 Td (Flint) Tj ET
+BT /R 11 Tf 249 109 Td (18) Tj ET
+BT /R 9 Tf 38 45 Td (Fictional data for the offline retrieval example) Tj ET
+BT /R 9 Tf 321 45 Td (Page 2 of 2) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000400 00000 n 
+0000001225 00000 n 
+0000001359 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2185
+%%EOF

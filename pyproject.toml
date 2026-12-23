@@ -14,7 +14,7 @@ authors = [
 ]
 dependencies = [
     "llama-index-core==0.10.11",
-    "llama-index-readers-file==0.1.0",
+    "llama-index-readers-file==0.1.1",
     "llama-index-llms-ollama==0.1.2",
     "llama-index-embeddings-huggingface==0.1.3",
     "llama-parse==0.3.0",
@@ -23,7 +23,8 @@ dependencies = [
     "seaborn==0.13.0",
     "python-dotenv==1.0.0",
     "torch==2.1.2",
-    "transformers==4.36.2",
+    "transformers==4.37.0",
+    "psutil==5.9.8",
     "pypdf==4.0.0",
     "pdfplumber==0.10.3",
     "nest-asyncio==1.5.8",
@@ -32,6 +33,13 @@ dependencies = [
 
 [project.scripts]
 structure-rag = "src.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src", "src.*", "config"]
+
+[tool.setuptools.package-data]
+"src.demo" = ["depot-ledger.pdf", "questions.csv"]
 
 [project.optional-dependencies]
 dev = [
