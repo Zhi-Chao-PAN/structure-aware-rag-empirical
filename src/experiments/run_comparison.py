@@ -24,16 +24,14 @@ if TYPE_CHECKING:
     from llama_index.core import VectorStoreIndex
 
 # ================= Configuration Setup =================
-# Ensure we can find the config module regardless of run location
-# This resolves "Unsafe sys.path" by using absolute resolution relative to this script
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 # Import config and setup environment BEFORE importing torch/llama_index
 # This resolves "Phantom Config" and "Env Var Timing"
 from config import hardware_config
 from src.inputs import has_text
+from src.runtime import PROJECT_ROOT, require_extra
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +79,7 @@ def _benchmark_problem(path: Path) -> Optional[str]:
 
 
 def validate_inputs() -> None:
-    """Report input problems before starting the model runtime."""
+    """Report input and dependency problems before starting the model runtime."""
     problems = []
     benchmark_problem = _benchmark_problem(BENCHMARK_FILE)
     if benchmark_problem:
@@ -104,8 +102,14 @@ def validate_inputs() -> None:
         except (UnicodeDecodeError, OSError) as error:
             problem = str(error)
         problems.append(f"  {path} ({problem}). {remedy}")
+    try:
+        require_extra("experiment", "torch", "transformers", "llama_index")
+    except RuntimeError as error:
+        problems.append(f"  {error}")
     if problems:
-        raise ExperimentInputError("Invalid experiment inputs:\n" + "\n".join(problems))
+        raise ExperimentInputError(
+            "Invalid experiment prerequisites:\n" + "\n".join(problems)
+        )
 
 
 def configure_logging() -> None:
@@ -197,7 +201,8 @@ def load_or_build_index(
 
     # Persistence directory based on chroma config + name
     persist_dir = (
-        Path(hardware_config.CHROMA_CONFIG["persist_directory"])
+        PROJECT_ROOT
+        / Path(hardware_config.CHROMA_CONFIG["persist_directory"])
         / name.replace(" ", "_").replace("(", "").replace(")", "").lower()
     )
 
@@ -520,5 +525,5 @@ async def main():
 if __name__ == "__main__":
     try:
         asyncio.run(main())
-    except ExperimentInputError as error:
+    except (ExperimentInputError, RuntimeError) as error:
         sys.exit(str(error))

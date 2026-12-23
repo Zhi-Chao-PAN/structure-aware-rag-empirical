@@ -1,41 +1,21 @@
-# Use an official Python runtime as a parent image
-# 3.10-slim is lightweight and sufficient for our needs
-FROM python:3.10-slim
+FROM python:3.11-slim
 
-# Set environment variables
-# PYTHONDONTWRITEBYTECODE: Prevents Python from writing pyc files to disc
-# PYTHONUNBUFFERED: Prevents Python from buffering stdout and stderr
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /build
+COPY pyproject.toml README.md LICENSE ./
+COPY src/ src/
+COPY config/ config/
 
-# Set the working directory to /app
-WORKDIR /app
+ARG PROFILE=offline
+RUN case "$PROFILE" in \
+        offline) package='.' ;; \
+        experiment) package='.[experiment]' ;; \
+        *) echo "PROFILE must be offline or experiment" >&2; exit 2 ;; \
+    esac && python -m pip install --no-cache-dir "$package" && python -m pip check
 
-# Install system dependencies
-# build-essential: for compiling C extensions
-# git: for cloning dependencies if needed
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy only requirements to cache them in docker layer
-COPY requirements.txt .
-
-# Install python dependencies
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# Copy the rest of the application code
-COPY . .
-
-# Create a non-root user for security
-RUN useradd -m appuser && chown -R appuser /app
+RUN useradd --create-home appuser && mkdir /workspace && chown appuser /workspace
+WORKDIR /workspace
 USER appuser
-
-# Expose port (if web service, though currently CLI)
-# EXPOSE 8000
-
-# Set the default command to run the CLI help
-ENTRYPOINT ["python", "-m", "src.main"]
+RUN structure-rag demo --json > /dev/null && structure-rag audit --json > /dev/null
+ENTRYPOINT ["structure-rag"]
 CMD ["--help"]

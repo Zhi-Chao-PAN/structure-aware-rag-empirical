@@ -7,7 +7,6 @@ Compares multiple PDF parsing methods for financial document extraction:
 - LlamaParse: State-of-the-art structure-aware parsing (API-based)
 
 Author: Zhichao Pan
-Version: 1.1.0
 """
 
 from __future__ import annotations
@@ -22,12 +21,12 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if __package__ in (None, ""):  # Support direct execution of this script.
-    sys.path.insert(0, str(PROJECT_ROOT))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from config import data_config
 from src.inputs import has_text
+from src.runtime import PROJECT_ROOT, require_extra
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +226,8 @@ def main(*, offline: bool = False, with_llamaparse: bool = False) -> None:
     """Parse the configured report. Cloud extraction requires explicit opt-in."""
     if offline and with_llamaparse:
         raise ValueError("Offline parsing cannot use LlamaParse")
+    if with_llamaparse:
+        require_extra("experiment", "llama_parse", "dotenv", "nest_asyncio")
     pdf_path = download_pdf(offline=offline)
     run_pypdf(pdf_path)
     run_pdfplumber(pdf_path)

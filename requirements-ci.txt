@@ -1,8 +1,2 @@
-# Offline validation with the local PDF readers. Model dependencies live in pyproject.toml.
-black==25.1.0
-flake8==7.1.2
-pandas==2.2.3
-pypdf==4.0.0
-pdfplumber==0.10.3
-pytest==8.3.5
-bandit==1.8.3
+# Run from the repository root. Dev tools and runtime pins live in pyproject.toml.
+-e .[dev]

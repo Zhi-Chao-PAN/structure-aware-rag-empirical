@@ -1,30 +1,12 @@
-# Git
-.git
-.gitignore
-
-# Environment variables
-.env
-.env.example
-
-# Python cache
-__pycache__
-*.pyc
-*.pyo
-*.pyd
-
-# Virtual Environment
-.venv
-venv
-env
-
-# IDEs
-.vscode
-.idea
-
-# Local data & logs
-data/
-logs/
-experiments/*.csv
-report/*.html
-report/*.png
-run_log.txt
+# The image only needs the installable package and its metadata.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!src/**
+!config/
+!config/**
+**/__pycache__/
+**/*.pyc
+**/.env*

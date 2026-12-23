@@ -22,6 +22,7 @@ An exploratory comparison of plain-text and Markdown-aware parsing for financial
 ---
 
 ## 📋 Table of Contents
+- [Install and try the offline demo](#retrieve-and-score-a-row-offline)
 - [Offline cell retrieval audit](#audit-retrieval-against-exact-pdf-cells)
 - [Executive Summary](#-executive-summary)
 - [Motivation](#-motivation)
@@ -179,7 +180,7 @@ structure-aware-rag-empirical/
 ├── config/
 │   └── hardware_config.py # Hardware optimization settings
 ├── scripts/
-│   ├── init_project.py    # Project initialization
+│   ├── check_install.py   # Validate an isolated default installation
 │   └── verify_hardware.py # GPU/CUDA verification
 ├── data/
 │   ├── raw_pdfs/          # Source documents
@@ -193,7 +194,8 @@ structure-aware-rag-empirical/
 │   ├── README.md          # Full technical report
 │   ├── accuracy_comparison.png
 │   └── latency_distribution.png
-├── requirements.txt
+├── pyproject.toml          # Default installation and optional extras
+├── requirements-historical.txt  # Archived experiment recipe
 ├── LICENSE
 └── README.md
 ```
@@ -204,29 +206,41 @@ structure-aware-rag-empirical/
 
 ### Retrieve and score a row offline
 
-Clone the repository and save its absolute path. Use a fresh Python virtual
-environment for the editable install.
+Use a fresh Python 3.10+ environment. The default package installs the two
+local PDF readers, pandas and requests. Its CLI includes both synthetic
+PDFs, questions and annotations. It works without model weights, cloud
+credentials, PyTorch or a GPU.
 
 ```bash
 git clone https://github.com/Zhi-Chao-PAN/structure-aware-rag-empirical.git
-checkout="$(cd structure-aware-rag-empirical && pwd -P)"
-```
-
-Install both the test dependencies and the CLI while the package index is
-available. With an empty package cache, pip also needs the setuptools build
-dependency for the editable install.
-
-```bash
-python -m pip install -r "$checkout/requirements-ci.txt"
-python -m pip install --no-deps -e "$checkout"
-```
-
-After installation, run this from any directory, including with the network
-disconnected. It uses a bundled two-page synthetic ledger and three questions.
-
-```bash
+cd structure-aware-rag-empirical
+checkout="$(pwd -P)"
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m pip check
+structure-rag --version
 structure-rag demo
 ```
+
+Once installed, run `demo` or `audit` from any directory with the network
+disconnected. To prepare an offline installation for another machine with
+the same Python version, OS and architecture, build a wheel directory on a
+connected machine. Copy that directory and run the last two commands in a
+fresh environment on the destination.
+
+```bash
+python -m pip wheel . --wheel-dir wheels
+python -m pip install --no-index --find-links wheels wheels/structure_aware_rag-*.whl
+python -m pip check
+```
+
+For regular installs the working directory holds `data/`, `experiments/`
+and `logs/`. An editable install uses its source checkout for these paths.
+The benchmark CSV stays in the repository. Run model experiments from a
+checkout with the required inputs. To plot a reviewed CSV separately,
+install `python -m pip install '.[plots]'` from a checkout on Python 3.10 or
+3.11, then run `structure-rag viz --input reviewed.csv --output plots`.
 
 The output shows every extracted row, its column headers, the source row
 selected for each question, the matched terms, the answer and its heuristic
@@ -333,13 +347,41 @@ mismatched values and an incorrect document fingerprint stop scoring.
 
 </details>
 
+### Reader compatibility and archived runs
+
+The default package uses pypdf 7.4.2 and pdfplumber 0.11.11 with
+pdfminer.six 20260107. The bundled demo and cell audit retain their
+synthetic answers, citations and metrics across the reader change.
+`audit --verify` checks reader versions too. To verify a trace produced with
+pdfplumber 0.10.3 and pdfminer.six 20221105, use a separate Python 3.11
+environment and run the following from the repository root.
+
+```bash
+python -m pip install 'pypdf==4.0.0' 'pdfplumber==0.10.3' 'pandas==2.2.3'
+python -m src.main audit --top-k 2 --verify receipts-trace.json
+```
+
+Match the original top-k and supply the original files for a custom audit.
+Never edit the reader versions in a saved trace to make verification pass.
+
+For the **archived model stack**, [requirements-historical.txt](requirements-historical.txt)
+preserves the previous direct dependency pins. Use another clean Python
+3.10 or 3.11 environment for this large install. Run
+`python -m pip install -r requirements-historical.txt` and invoke
+`python -m src.main` in place of `structure-rag` from the checkout. Keep the
+current package out of that environment because its reader pins differ.
+The archived recipe leaves transitive dependencies unpinned. It supplies
+neither model weights nor the missing historical answer records.
+
 ### Run a new comparison
 
 1. In a separate Python 3.10 or 3.11 environment, install the full runtime
-   from the checkout and check your hardware.
+   from the checkout and check your hardware. This large optional install
+   includes the model adapters, cloud parser and plotting dependencies.
 
    ```bash
-   python -m pip install -e "$checkout"
+   python -m pip install -e "${checkout}[experiment]"
+   python -m pip check
    structure-rag verify
    ```
 
@@ -379,13 +421,22 @@ mismatched values and an incorrect document fingerprint stop scoring.
    structure-rag viz --output "$checkout/experiments/plots"
    ```
 
-For a GPU-enabled Docker run, the container needs the same prepared inputs
-and a reachable Ollama service. Build and run from the repository root.
+### Docker
+
+Build from the repository root. The default image checks both offline
+examples during the build and runs as an unprivileged user.
 
 ```bash
 docker build -t structure-rag .
-docker run --rm --gpus all -v "$PWD/data:/app/data" structure-rag experiment
+docker run --rm --network none structure-rag demo
+docker run --rm --network none structure-rag audit --top-k 1
 ```
+
+To include model dependencies, use
+`docker build --build-arg PROFILE=experiment -t structure-rag-experiment .`.
+The container expects a prepared `/workspace/data` mount, writable output
+and cache directories, model access and a reachable Ollama service. Mount
+`/workspace/experiments` to retain results when removing the container.
 
 ---
 
@@ -464,7 +515,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Offline validation
 
-CI checks the installed CLI, local parsing, experiment input diagnostics,
+CI installs the wheel outside the checkout, checks both packaged examples
+and verifies that the default environment excludes model libraries. It also
+checks local parsing, experiment input diagnostics,
 formatting, fatal Python lint errors, scoring regressions and question-bank
 integrity on Python 3.10/3.12. Bandit reports medium/high
 severity, medium/high confidence findings as failures. These checks do not load
@@ -473,7 +526,8 @@ Placeholder performance jobs and generated pages with obsolete accuracy claims
 have been removed. Full model/environment validation remains a separate step.
 
 ```bash
-pip install -r requirements-ci.txt
+python -m pip install -r requirements-ci.txt
+python -m pip check
 python -m pytest tests -q
 python scripts/validate_dataset.py
 black --check .

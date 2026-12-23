@@ -1,38 +1,50 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "structure-aware-rag"
-version = "0.1.0"
-description = "An empirical study on structure-aware parsing for Financial RAG"
+dynamic = ["version"]
+description = "Offline PDF retrieval audits and experiments on structure-aware parsing"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
-authors = [
-    {name = "Zhichao Pan", email = "your.email@example.com"}
-]
+license = "MIT"
+authors = [{name = "Zhichao Pan"}]
 dependencies = [
+    "pandas==2.3.3",
+    "pypdf==7.4.2",
+    "pdfplumber==0.11.11",
+    "requests==2.34.2",
+]
+
+[project.scripts]
+structure-rag = "src.main:main"
+
+[project.optional-dependencies]
+plots = ["matplotlib==3.8.2", "seaborn==0.13.0"]
+experiment = [
+    "structure-aware-rag[plots]",
+    "numpy==1.26.4",
     "llama-index-core==0.10.11",
     "llama-index-readers-file==0.1.1",
     "llama-index-llms-ollama==0.1.2",
     "llama-index-embeddings-huggingface==0.1.3",
     "llama-parse==0.3.0",
-    "pandas==2.2.0",
-    "matplotlib==3.8.2",
-    "seaborn==0.13.0",
     "python-dotenv==1.0.0",
     "torch==2.1.2",
     "transformers==4.37.0",
     "psutil==5.9.8",
-    "pypdf==4.0.0",
-    "pdfplumber==0.10.3",
     "nest-asyncio==1.5.8",
-    "requests==2.31.0"
+]
+dev = [
+    "black==25.1.0",
+    "flake8==7.1.2",
+    "pytest==8.3.5",
+    "bandit==1.8.3",
 ]
 
-[project.scripts]
-structure-rag = "src.main:main"
+[tool.setuptools.dynamic]
+version = {attr = "src.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -40,10 +52,3 @@ include = ["src", "src.*", "config"]
 
 [tool.setuptools.package-data]
 "src.demo" = ["depot-ledger.pdf", "questions.csv", "receipts.pdf", "receipts.json"]
-
-[project.optional-dependencies]
-dev = [
-    "pytest==8.0.0",
-    "black",
-    "ruff"
-]

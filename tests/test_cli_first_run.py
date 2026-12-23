@@ -30,6 +30,7 @@ class FirstRunCLI(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         checkout = Path(__file__).resolve().parents[1]
+        shutil.copyfile(checkout / "pyproject.toml", self.root / "pyproject.toml")
         for directory in ("src", "config"):
             shutil.copytree(
                 checkout / directory,
@@ -62,6 +63,33 @@ class FirstRunCLI(unittest.TestCase):
             result = self.cli(alias, "--help")
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("--output", result.stdout)
+
+    def test_missing_extras_fail_before_parsing_or_model_setup(self):
+        for directory in ("data/parsed/pypdf", "data/parsed/llamaparse"):
+            path = self.root / directory
+            path.mkdir(parents=True)
+            (path / "parsed.md").write_text("Synthetic 17")
+        benchmark = self.root / "data/benchmark"
+        benchmark.mkdir()
+        (benchmark / "golden_dataset.csv").write_text(
+            "id,question,ground_truth,question_type\n1,Count?,17,numeric\n"
+        )
+        results = self.root / "experiments"
+        results.mkdir()
+        (results / "scored_results.csv").write_text("score,pipeline\n1,local\n")
+        for args, extra in (
+            (("verify",), "experiment"),
+            (("experiment", "--safe"), "experiment"),
+            (("parse", "--with-llamaparse"), "experiment"),
+            (("viz",), "plots"),
+        ):
+            with self.subTest(command=args):
+                result = self.cli(*args)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"pip install '.[{extra}]'", result.stdout)
+                self.assertNotIn("Traceback", result.stdout)
+        self.assertFalse((self.root / "logs").exists())
+        self.assertFalse((self.root / "data/raw_pdfs").exists())
 
     def test_offline_parse_requires_cached_pdf(self):
         result = self.cli("parse", "--offline")
@@ -120,6 +148,7 @@ class FirstRunCLI(unittest.TestCase):
         structured = self.root / "data/parsed/llamaparse/parsed.md"
         result = self.cli("experiment", "--safe")
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".[experiment]", result.stdout)
         for path in (benchmark, baseline, structured):
             self.assertIn(str(path.relative_to(self.root)), result.stdout)
 

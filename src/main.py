@@ -19,12 +19,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src import __version__
 from src.parsing.generate_datasets import add_parse_arguments
+from src.runtime import PROJECT_ROOT, require_extra
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("rag-cli")
-RESULTS_DIR = Path(__file__).resolve().parents[1] / "experiments"
+RESULTS_DIR = PROJECT_ROOT / "experiments"
 
 
 def run_parse_command(args):
@@ -85,6 +87,7 @@ def run_viz_command(args):
     try:
         if not args.input.is_file():
             raise FileNotFoundError(f"Reviewed scores not found: {args.input}")
+        require_extra("plots", "matplotlib", "seaborn")
         subprocess.run(
             [
                 sys.executable,
@@ -106,7 +109,7 @@ def run_verify_command(args):
     """Run hardware verification checks."""
     logger.info("🕵️ Verifying Environment...")
     try:
-        # Inline implementation to avoid keeping scripts/verify_hardware.py
+        require_extra("experiment", "psutil", "torch")
         import platform
         import psutil
 
@@ -143,6 +146,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="Structure-Aware RAG: Scientific Toolbelt",
         formatter_class=argparse.RawTextHelpFormatter,
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
     )
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
@@ -187,13 +193,13 @@ def main():
         "--input",
         type=Path,
         default=RESULTS_DIR / "comparison_results.csv",
-        help="Comparison CSV (default: the checkout's experiments directory)",
+        help="Comparison CSV (default: the workspace experiments directory)",
     )
     score_parser.add_argument(
         "--output",
         type=Path,
         default=RESULTS_DIR / "scored_results.csv",
-        help="Scored CSV (default: the checkout's experiments directory)",
+        help="Scored CSV (default: the workspace experiments directory)",
     )
 
     viz_parser = subparsers.add_parser(
@@ -203,7 +209,7 @@ def main():
         "--input",
         type=Path,
         default=RESULTS_DIR / "scored_results.csv",
-        help="Reviewed CSV (default: the checkout's experiments directory)",
+        help="Reviewed CSV (default: the workspace experiments directory)",
     )
     viz_parser.add_argument("--output", default="report", help="Plot output directory")
 
