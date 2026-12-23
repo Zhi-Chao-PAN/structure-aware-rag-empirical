@@ -4,7 +4,8 @@ import os
 import argparse
 import logging
 import sys
-from typing import List, Union, Optional
+from collections import Counter
+from typing import List
 
 # Configure logging
 logging.basicConfig(
@@ -18,13 +19,15 @@ OUTPUT_FILE = "experiments/scored_results.csv"
 
 def normalize_text(text: str) -> str:
     """
-    Normalize text for comparison: lowercase, remove punctuation except valid number chars.
+    Lowercase answers, drop reasoning blocks and keep missing scalars blank.
     """
     if not isinstance(text, str):
-        return str(text).lower().strip()
+        return "" if pd.isna(text) else str(text).lower().strip()
 
     # Remove <think> blocks if present (DeepSeek style)
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    text = re.sub(
+        r"<think>.*?(?:</think>|$)", "", text, flags=re.DOTALL | re.IGNORECASE
+    )
 
     return text.lower().strip()
 
@@ -54,22 +57,9 @@ def check_number_match(gt_nums: List[str], ans_text: str) -> float:
     if not gt_nums:
         return 0.0
 
-    ans_nums = set(extract_numbers(ans_text))
-
-    hits = 0
-    for gt_num in gt_nums:
-        # Direct match in extracted numbers
-        if gt_num in ans_nums:
-            hits += 1
-            continue
-
-        # Fallback: Substring match for cases like "60.9" inside "60.9B"
-        # We search for the number ensuring it's not part of a larger number (e.g. 60 inside 160)
-        # but 60.9 inside 60.9B is okay.
-
-        # Simple heuristic: is the exact float value close?
-        # (Skipping advanced semantic parsing for now to keep dependencies low)
-        pass
+    # One observed occurrence can support at most one reference occurrence.
+    common = Counter(gt_nums) & Counter(extract_numbers(ans_text))
+    hits = sum(common.values())
 
     if hits == len(gt_nums):
         return 1.0
@@ -113,20 +103,12 @@ def auto_score(row: pd.Series) -> float:
     ans = normalize_text(row["model_answer"])
     gt = normalize_text(row["ground_truth"])
 
-    # 1. Extract numbers from GT
+    if not ans or not gt or ans == "error" or ans.startswith("error:"):
+        return 0.0
     gt_nums = extract_numbers(gt)
-
     if gt_nums:
-        # Numeric comparison primary
-        score = check_number_match(gt_nums, ans)
-        if score == 1.0:
-            return 1.0
-        # If numeric check failed or partial, try text check as fallback/boost?
-        # Actually financial data usually relies on numbers.
-        return score
-    else:
-        # Text-only comparison (e.g., "Yes", "High Risk")
-        return check_text_match(gt, ans)
+        return check_number_match(gt_nums, ans)
+    return check_text_match(gt, ans)
 
 
 def main():
@@ -140,12 +122,20 @@ def main():
         return 2
 
     logger.info(f"📂 Loading results from {args.input}...")
-    df = pd.read_csv(args.input)
+    # Preserve identifiers, leading zeros and literal strings such as "NA".
+    try:
+        df = pd.read_csv(args.input, dtype=str, keep_default_na=False)
+    except (OSError, ValueError) as error:
+        logger.error("Cannot read results: %s", error)
+        return 2
 
     logger.info("🤖 Running Auto-Grader...")
     required = {"model_answer", "ground_truth"}
     if not required.issubset(df.columns) or df.empty:
         logger.error("Input requires non-empty model_answer and ground_truth columns")
+        return 2
+    if df["ground_truth"].str.strip().eq("").any():
+        logger.error("Every row needs a nonblank ground_truth")
         return 2
     # Preserve any manually adjudicated score. Never promote overlap to a grade.
     df["heuristic_score"] = df.apply(auto_score, axis=1)

@@ -11,11 +11,11 @@ def main():
     required = ("id", "question", "ground_truth", "question_type")
     if len(rows) != 30:
         raise ValueError(f"Expected the documented 30-question bank, got {len(rows)}")
-    if any(not str(row.get(key, "")).strip() for row in rows for key in required):
+    if any(not (row.get(key) or "").strip() for row in rows for key in required):
         raise ValueError(
             "Each question requires id, question, ground_truth and question_type"
         )
-    if len({row["id"] for row in rows}) != len(rows):
+    if len({row["id"].strip() for row in rows}) != len(rows):
         raise ValueError("Question IDs must be unique")
     print(f"Validated {len(rows)} questions; no answer accuracy measured.")
 

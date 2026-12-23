@@ -68,6 +68,49 @@ class TestAutoScore(unittest.TestCase):
             )
             self.assertEqual(run.returncode, 2)
 
+    def test_empty_failed_and_duplicate_answers(self):
+        for answer, expected, score in (
+            (float("nan"), float("nan"), 0),
+            (pd.NA, pd.NA, 0),
+            ("ERROR: HTTP 503", "503", 0),
+            ("<THINK>7", "7", 0),
+            ("7", "7 and 7", 0.5),
+            ("7 and 7", "7 and 7", 1.0),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(
+                    auto_score(
+                        pd.Series({"model_answer": answer, "ground_truth": expected})
+                    ),
+                    score,
+                )
+
+    def test_csv_preserves_text_and_rejects_missing_references(self):
+        script = Path(__file__).resolve().parents[1] / "src/evaluation/auto_score.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp) / "input.csv", Path(tmp) / "output.csv"
+            command = [sys.executable, str(script), "--input", src, "--output", dst]
+            src.write_text(
+                "id,model_answer,ground_truth,score\n"
+                "001,NA,NA,0.50\n"
+                "002,,45,0\n"
+                "003,ERROR: HTTP 503,503,0\n"
+            )
+            subprocess.run(command, check=True, capture_output=True)
+            self.assertEqual(
+                dst.read_text(),
+                "id,model_answer,ground_truth,score,heuristic_score,review_status\n"
+                "001,NA,NA,0.50,1.0,required\n"
+                "002,,45,0,0.0,required\n"
+                "003,ERROR: HTTP 503,503,0,0.0,required\n",
+            )
+            prior = dst.read_bytes()
+            src.write_text("id,model_answer,ground_truth\n001,,  \n")
+            bad = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn("nonblank ground_truth", bad.stderr)
+            self.assertEqual(dst.read_bytes(), prior)
+
     def test_numeric_scoring_exact(self):
         row = pd.Series(
             {
