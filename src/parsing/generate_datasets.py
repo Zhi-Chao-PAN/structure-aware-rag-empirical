@@ -18,6 +18,7 @@ import logging
 import os
 import sys
 from collections.abc import Iterable, Iterator
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -114,12 +115,14 @@ def run_pypdf(pdf_path: Path) -> None:
 
 
 def iter_page_tables(
-    pdf_path: Path, page_indices: Iterable[int]
+    pdf_path: Path | BytesIO, page_indices: Iterable[int] | None = None
 ) -> Iterator[tuple[int, list[list[list[str]]]]]:
-    """Read zero-based page indices and yield each 1-based page number and its tables."""
+    """Yield one-based page numbers and tables for all pages or zero-based indices."""
     import pdfplumber
 
     with pdfplumber.open(pdf_path) as pdf:
+        if page_indices is None:
+            page_indices = range(len(pdf.pages))
         for index in page_indices:
             tables = []
             for table in pdf.pages[index].extract_tables() or []:

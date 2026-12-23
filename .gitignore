@@ -52,3 +52,6 @@ report/*.html
 
 # Logs
 run_log.txt
+
+# Local audit traces include source text and annotations
+*-trace.json

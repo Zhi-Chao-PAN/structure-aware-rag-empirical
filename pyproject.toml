@@ -39,7 +39,7 @@ where = ["."]
 include = ["src", "src.*", "config"]
 
 [tool.setuptools.package-data]
-"src.demo" = ["depot-ledger.pdf", "questions.csv"]
+"src.demo" = ["depot-ledger.pdf", "questions.csv", "receipts.pdf", "receipts.json"]
 
 [project.optional-dependencies]
 dev = [

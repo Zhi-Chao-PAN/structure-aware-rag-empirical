@@ -1,0 +1,52 @@
+{
+  "pdf_sha256": "2ba1d9cc050b18644dc3feb366c6c35b43dab98f9065bff76db1dcc02be0efd5",
+  "row_keys": ["Depot", "Part"],
+  "questions": [
+    {
+      "id": "A",
+      "question": "How many Cedar units were accepted at North?",
+      "evidence": [{"id": "p1.t1.r1.c3", "value": "12"}]
+    },
+    {
+      "id": "B",
+      "question": "How many Cedar units were accepted at South?",
+      "evidence": [{"id": "p2.t1.r1.c4", "value": "21"}]
+    },
+    {
+      "id": "C",
+      "question": "How many Flint units were returned at North?",
+      "evidence": [{"id": "p1.t1.r2.c4", "value": "7"}]
+    },
+    {
+      "id": "D",
+      "question": "How many Flint units were returned at South?",
+      "evidence": [{"id": "p2.t1.r2.c3", "value": "1"}]
+    },
+    {
+      "id": "E",
+      "question": "List the accepted Cedar units for North and South.",
+      "evidence": [
+        {"id": "p1.t1.r1.c3", "value": "12"},
+        {"id": "p2.t1.r1.c4", "value": "21"}
+      ]
+    },
+    {
+      "id": "F",
+      "question": "List both accepted and returned Flint units for North.",
+      "evidence": [
+        {"id": "p1.t1.r2.c3", "value": "7"},
+        {"id": "p1.t1.r2.c4", "value": "7"}
+      ]
+    },
+    {
+      "id": "G",
+      "question": "How many Maple units were accepted at East?",
+      "evidence": []
+    },
+    {
+      "id": "H",
+      "question": "How many Cedar units were returned at West?",
+      "evidence": []
+    }
+  ]
+}

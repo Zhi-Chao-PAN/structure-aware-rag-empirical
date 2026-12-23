@@ -22,6 +22,7 @@ An exploratory comparison of plain-text and Markdown-aware parsing for financial
 ---
 
 ## 📋 Table of Contents
+- [Offline cell retrieval audit](#audit-retrieval-against-exact-pdf-cells)
 - [Executive Summary](#-executive-summary)
 - [Motivation](#-motivation)
 - [Experimental Design](#-experimental-design)
@@ -256,6 +257,81 @@ The regression tests check the demo trace and the other CLI first-run paths.
 python -m unittest discover -s "$checkout/tests" -p 'test_offline_demo.py' -v
 python -m unittest discover -s "$checkout/tests" -p 'test_cli_first_run.py' -v
 ```
+
+### Audit retrieval against exact PDF cells
+
+With the same lightweight installation you can compare two retrieval rules
+and inspect their mistakes. Both use the same **synthetic** [two-page PDF](src/demo/receipts.pdf)
+and [eight annotated questions](src/demo/receipts.json). This audit uses local
+table extraction and lexical matching. The financial benchmark, LlamaParse,
+embeddings and language models are outside this run.
+
+```bash
+structure-rag audit --top-k 1
+structure-rag audit --top-k 2 --json > receipts-trace.json
+structure-rag audit --top-k 2 --verify receipts-trace.json
+```
+
+Look at question C at depth one. North returned 7 Flint units and accepted
+7. The flat search picks the accepted cell `p1.t1.r2.c3`. Its answer matches
+the reference value, but the annotated evidence is `p1.t1.r2.c4`. The summary
+marks this **value only**. Column order reverses on page two. Question E
+requires evidence from both pages and question F requires two separate 7s.
+Both strategies miss H because the part matches even though the depot is
+absent. A correct abstention on G reflects the absence of any row-key match.
+
+| Synthetic lookup at depth one | Mean recall@1 | Values match | Values and citations match | Correct abstentions |
+| --- | ---: | ---: | ---: | ---: |
+| Flat | 50.0% | 3/6 | 2/6 | 1/2 |
+| With header | 83.3% | 4/6 | 4/6 | 1/2 |
+
+These tiny, deliberately constructed cases exercise failure modes. They
+cannot establish a general advantage for a parser or a model.
+
+<details>
+<summary>How the audit works and how to supply your own local PDF</summary>
+
+- Each filled non-key cell is one candidate. Unicode case folding and
+  alphanumeric tokenization precede retrieval. Candidates need at least one
+  query token in a row-key value. Flat retrieval counts distinct query
+  tokens shared with the row-key values and candidate value. The second
+  strategy also includes the candidate's column heading. Both break ties
+  in PDF extraction order. Neither sees the annotations during ranking.
+- The answer copies all cells tied for first **within the top k**. Recall
+  uses every retrieved cell, averaging the fraction of reference addresses
+  retrieved per answerable question. A value match compares unordered
+  strings including repeats. A grounded match also requires the exact set
+  of cited addresses. Questions with empty evidence count separately as
+  unanswerable. Only an empty prediction earns a correct abstention.
+- The trace contains the extraction library versions, protocol, source cell
+  values, questions, annotations, matched terms, rankings, answers and
+  metrics. It includes SHA-256 fingerprints of both inputs. Keep traces
+  private when using sensitive documents. Verification re-extracts and
+  recomputes the full trace using the same arguments. It exits nonzero on
+  a mismatch, including input byte changes or a reformatted trace. It
+  checks repeatability, leaving annotation quality to human review.
+
+Use a small, trusted, text-based PDF with ruled rectangular tables, a
+single row of distinct column names and populated key columns in each
+table. The reader processes all pages in memory. Scanned pages need OCR
+beforehand. Inspect the inventory and compare the addresses to the PDF.
+
+```bash
+structure-rag audit --pdf local.pdf --inventory
+structure-rag audit --pdf local.pdf --cases local.json --json > local-trace.json
+structure-rag audit --pdf local.pdf --cases local.json --verify local-trace.json
+```
+
+Use the bundled JSON as a template. Set `pdf_sha256` from the inventory
+and `row_keys` to the column names identifying each row. For each question
+supply a unique string `id`, the `question` text and an `evidence` list
+of objects like `{"id": "p2.t1.r1.c4", "value": "21"}`. Indices start at
+one for page, table, data row and column. The header is excluded from
+row numbering. Use exact string values after trimming and replacing
+cell line breaks with spaces. Missing references, duplicate citations,
+mismatched values and an incorrect document fingerprint stop scoring.
+
+</details>
 
 ### Run a new comparison
 

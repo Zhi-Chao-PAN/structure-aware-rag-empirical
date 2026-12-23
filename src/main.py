@@ -153,6 +153,13 @@ def main():
     demo_parser.add_argument(
         "--json", action="store_true", help="Print the trace as JSON"
     )
+    from src.evaluation.audit_cli import add_arguments
+
+    add_arguments(
+        subparsers.add_parser(
+            "audit", help="Compare and replay offline PDF cell retrieval"
+        )
+    )
     parse_parser = subparsers.add_parser("parse", help="Parse the benchmark PDF")
     add_parse_arguments(parse_parser)
 
@@ -206,6 +213,13 @@ def main():
         from src.demo import print_demo
 
         print_demo(as_json=args.json)
+    elif args.command == "audit":
+        from src.evaluation.audit_cli import run
+
+        try:
+            run(args)
+        except Exception as exc:
+            parser.exit(2, f"Audit failed: {exc}\n")
     elif args.command == "experiment":
         run_experiment_command(args)
     elif args.command == "parse":

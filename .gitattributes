@@ -14,3 +14,6 @@
 
 # Shell
 *.sh text eol=lf
+
+# Keep the packaged audit input fingerprint stable across checkouts.
+src/demo/receipts.json text eol=lf
